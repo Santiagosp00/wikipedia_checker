@@ -205,6 +205,12 @@ class BooksNotifications:
             if pd.notna(x) else None
         )
         
+        df["VOLUME NO."] = (
+            df["VOLUME NO."]
+            .astype("string")
+            .str.replace(r"\.0$", "", regex=True)
+        )
+        
         self.logger.debug("Dataframe normalized successfully with %d rows", len(df))
         return df
     
