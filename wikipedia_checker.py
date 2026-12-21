@@ -183,10 +183,12 @@ class BooksNotifications:
             .str.replace(r"\[\d+\]", "", regex=True)
             .str.strip()
         )
+        df["ENGLISH RELEASE DATE"] = (
+            df["ENGLISH RELEASE DATE"].apply(self.get_latest_date)
+        )
 
         df["ENGLISH RELEASE DATE"] = pd.to_datetime(
-            df["ENGLISH RELEASE DATE"],
-            errors="coerce"
+            df["ENGLISH RELEASE DATE"]
         )
         
         meses = {
@@ -217,6 +219,14 @@ class BooksNotifications:
         
         self.logger.debug("Dataframe normalized successfully with %d rows", len(df))
         return df
+
+    def get_latest_date(self, value):
+        dates = re.findall(r"[A-Za-z]+ \d{1,2}, \d{4}", str(value))
+
+        if not dates:
+            return pd.NaT
+
+        return max(pd.to_datetime(dates, format="%B %d, %Y"))
     
     def get_previous_heading(self, heading):
         if not heading:
