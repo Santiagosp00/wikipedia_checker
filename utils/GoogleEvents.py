@@ -1,4 +1,5 @@
 import base64
+from html import escape
 import logging
 import os
 from datetime import timedelta
@@ -90,21 +91,28 @@ class EmailSender:
         self.service = build(
             "gmail",
             "v1",
-            credentials=creds
+            credentials=creds,
+            cache_discovery=False
         )
         self.logger = logger
         logger.info("EmailSender initialized")
 
-    def build_missing_email(self, df_missing):
+    def build_missing_email(self, df_missing, df_upcoming=None):
 
-        if df_missing.empty:
-            self.logger.debug("No missing volumes to include in email")
+        upcoming = df_upcoming is not None and not df_upcoming.empty
+        if df_missing.empty and not upcoming:
+            self.logger.debug("No updates to include in email")
             return None
         
         total_volumes = len(df_missing)
-        total_titles = df_missing["TITLE"].nunique()
+        total_titles = df_missing["TITLE"].nunique() if not df_missing.empty else 0
+        total_upcoming = len(df_upcoming) if upcoming else 0
 
-        self.logger.info("Building missing volumes email with %d volumes", total_volumes)
+        self.logger.info(
+            "Building update email with %d missing and %d upcoming volumes",
+            total_volumes,
+            total_upcoming
+        )
 
         html = f"""
         <!DOCTYPE html>
@@ -125,7 +133,8 @@ class EmailSender:
 
                 <!-- Header -->
                 <div style="
-                    background-color: #111827;
+                    background-color: #4338ca;
+                    background-image: linear-gradient(135deg, #4338ca, #7c3aed);
                     border-radius: 14px 14px 0 0;
                     padding: 28px 24px;
                     color: white;
@@ -144,7 +153,7 @@ class EmailSender:
                         font-weight: bold;
                         margin-bottom: 8px;
                     ">
-                        Volúmenes pendientes
+                        Lanzamientos de tu colección
                     </div>
 
                     <div style="
@@ -152,8 +161,7 @@ class EmailSender:
                         color: #d1d5db;
                         line-height: 1.5;
                     ">
-                        Algunos volúmenes ya fueron publicados
-                        y todavía no están en tu colección.
+                        Consulta los volúmenes pendientes y los próximos lanzamientos.
                     </div>
                 </div>
 
@@ -172,15 +180,15 @@ class EmailSender:
                                 padding-right: 8px;
                             ">
                                 <div style="
-                                    background-color: #f9fafb;
-                                    border: 1px solid #e5e7eb;
+                                    background-color: #eef2ff;
+                                    border: 1px solid #c7d2fe;
                                     border-radius: 10px;
                                     padding: 14px;
                                 ">
                                     <div style="
                                         font-size: 24px;
                                         font-weight: bold;
-                                        color: #111827;
+                                        color: #4338ca;
                                     ">
                                         {total_volumes}
                                     </div>
@@ -190,7 +198,7 @@ class EmailSender:
                                         color: #6b7280;
                                         margin-top: 3px;
                                     ">
-                                        Volúmenes
+                                        Pendientes
                                     </div>
                                 </div>
                             </td>
@@ -199,15 +207,15 @@ class EmailSender:
                                 padding-left: 8px;
                             ">
                                 <div style="
-                                    background-color: #f9fafb;
-                                    border: 1px solid #e5e7eb;
+                                    background-color: #f5f3ff;
+                                    border: 1px solid #ddd6fe;
                                     border-radius: 10px;
                                     padding: 14px;
                                 ">
                                     <div style="
                                         font-size: 24px;
                                         font-weight: bold;
-                                        color: #111827;
+                                        color: #7c3aed;
                                     ">
                                         {total_titles}
                                     </div>
@@ -217,7 +225,7 @@ class EmailSender:
                                         color: #6b7280;
                                         margin-top: 3px;
                                     ">
-                                        Novelas
+                                        Series
                                     </div>
                                 </div>
                             </td>
@@ -236,11 +244,85 @@ class EmailSender:
                     border-radius: 0 0 14px 14px;
                 ">
         """
+
+        if upcoming:
+            html += f"""
+                    <div style="
+                        margin: 0 0 8px 0;
+                        padding: 14px;
+                        background-color: #ecfeff;
+                        border: 1px solid #a5f3fc;
+                        border-radius: 10px;
+                    ">
+                        <div style="
+                            font-size: 15px;
+                            font-weight: bold;
+                            color: #0e7490;
+                            margin-bottom: 5px;
+                        ">
+                            {total_upcoming} próximos en calendario
+                        </div>
+                        <div style="
+                            font-size: 12px;
+                            color: #155e75;
+                            line-height: 1.6;
+                        ">
+                            <table
+                                width="100%"
+                                cellpadding="0"
+                                cellspacing="0"
+                            >
+            """
+            for _, row in df_upcoming.sort_values(
+                ["TITLE", "ENGLISH RELEASE DATE"]
+            ).iterrows():
+                title = escape(str(row["TITLE"]))
+                volume = escape(str(row["VOLUME NO."]))
+                human_date = escape(str(row["HUMAN DATE"]))
+                html += (
+                    f"""
+                            <tr>
+                                <td style="
+                                    font-size: 14px;
+                                    font-weight: bold;
+                                    color: #111827;
+                                ">
+                                    {title} — Vol. {volume}
+                                </td>
+
+                                <td align="right" style="
+                                    font-size: 13px;
+                                    color: #6b7280;
+                                ">
+                                    {human_date}
+                                </td>
+
+                            </tr>
+                    """
+                )
+            html += """
+                            </table>
+                        </div>
+                    </div>
+            """
         
-        for title, group in df_missing.groupby(
-            "TITLE",
-            sort=False
-        ):
+        title_background_colors = (
+            "#E0F2FE",
+            "#DCFCE7",
+            "#FEF3C7",
+            "#FCE7F3",
+            "#EDE9FE",
+            "#FFEDD5"
+        )
+        missing_groups = (
+            list(df_missing.groupby("TITLE", sort=False))
+            if not df_missing.empty else []
+        )
+        for title_index, (title, group) in enumerate(missing_groups):
+            title_color = title_background_colors[
+                title_index % len(title_background_colors)
+            ]
+            title = escape(str(title))
             html += f"""
                     <div style="
                         margin-top: 24px;
@@ -257,13 +339,12 @@ class EmailSender:
             """
 
             for _, row in group.iterrows():
-
-                volume = row["VOLUME NO."]
-                human_date = row["HUMAN DATE"]
+                volume = escape(str(row["VOLUME NO."]))
+                human_date = escape(str(row["HUMAN DATE"]))
 
                 html += f"""
                         <div style="
-                            background-color: #f9fafb;
+                            background-color: {title_color};
                             border: 1px solid #e5e7eb;
                             border-radius: 9px;
                             padding: 12px 14px;

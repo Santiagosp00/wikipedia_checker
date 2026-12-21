@@ -368,20 +368,28 @@ class BooksNotifications:
         self.logger.info("Finished retrieving updates: %d missing, %d upcoming volumes", len(df_missing_final), len(df_upcoming_final))
         return df_missing_final, df_upcoming_final
     
-    def send_missing_volumes_email(self, creds, df, to_email):
-        self.logger.info("Sending email for %d missing volumes to %s", len(df), to_email)
+    def send_update_email(self, creds, df_missing, df_upcoming, to_email):
+        self.logger.info(
+            "Sending update email for %d missing and %d upcoming volumes to %s",
+            len(df_missing),
+            len(df_upcoming),
+            to_email
+        )
         email_class = EmailSender(creds, self.logger)
-        html_body = email_class.build_missing_email(df)
+        html_body = email_class.build_missing_email(df_missing, df_upcoming)
 
         if html_body:
             email_class.send_email(
                 to_email,
-                f"Light Novels and Manga — {len(df)} pendientes",
+                (
+                    "Light Novels and Manga — "
+                    f"{len(df_missing)} pendientes, {len(df_upcoming)} próximos"
+                ),
                 html_body
             )
-            self.logger.info("Email sent successfully for missing volumes")
+            self.logger.info("Update email sent successfully")
         else:
-            self.logger.warning("No email body generated for missing volumes")
+            self.logger.warning("No email body generated for updates")
         
     def sync_calendar_events(self, creds, df):
         self.logger.info("Syncing calendar with %d upcoming volumes", len(df))
@@ -411,19 +419,18 @@ if __name__ == "__main__":
         creds = get_google_credentials()
         logger.debug("Google credentials obtained")
 
-        if not df_missing.empty:
-            logger.info("Sending email notification for missing volumes")
-            notifier.send_missing_volumes_email(
-                creds,
-                df_missing,
-                notification_email
-            )
-
         if not df_upcoming.empty:
             logger.info("Syncing upcoming volumes to calendar")
             notifier.sync_calendar_events(
                 creds,
                 df_upcoming
             )
+
+        notifier.send_update_email(
+            creds,
+            df_missing,
+            df_upcoming,
+            notification_email
+        )
     
     logger.info("Wikipedia Checker application completed")
