@@ -265,13 +265,7 @@ class EmailSender:
                         <div style="
                             font-size: 12px;
                             color: #155e75;
-                            line-height: 1.6;
                         ">
-                            <table
-                                width="100%"
-                                cellpadding="0"
-                                cellspacing="0"
-                            >
             """
             for _, row in df_upcoming.sort_values(
                 ["TITLE", "ENGLISH RELEASE DATE"]
@@ -281,27 +275,41 @@ class EmailSender:
                 human_date = escape(str(row["HUMAN DATE"]))
                 html += (
                     f"""
-                            <tr>
-                                <td style="
+                            <div style="
+                                margin-top: 8px;
+                                padding: 10px 12px;
+                                background-color: #ffffff;
+                                border: 1px solid #cffafe;
+                                border-radius: 8px;
+                            ">
+                                <div style="
                                     font-size: 14px;
                                     font-weight: bold;
                                     color: #111827;
+                                    line-height: 1.4;
+                                    overflow-wrap: anywhere;
                                 ">
-                                    {title} — Vol. {volume}
-                                </td>
-
-                                <td align="right" style="
+                                    {title}
+                                </div>
+                                <div style="
+                                    margin-top: 4px;
                                     font-size: 13px;
-                                    color: #6b7280;
+                                    color: #155e75;
+                                ">
+                                    Vol. {volume}
+                                </div>
+                                <div style="
+                                    margin-top: 2px;
+                                    font-size: 13px;
+                                    color: #155e75;
+                                    line-height: 1.4;
                                 ">
                                     {human_date}
-                                </td>
-
-                            </tr>
+                                </div>
+                            </div>
                     """
                 )
             html += """
-                            </table>
                         </div>
                     </div>
             """
@@ -318,6 +326,29 @@ class EmailSender:
             list(df_missing.groupby("TITLE", sort=False))
             if not df_missing.empty else []
         )
+        if missing_groups:
+            html += f"""
+                    <div style="
+                        margin-top: 24px;
+                        padding-top: 16px;
+                        border-top: 2px solid #e5e7eb;
+                    ">
+                        <div style="
+                            font-size: 18px;
+                            font-weight: bold;
+                            color: #4338ca;
+                        ">
+                            Pendientes
+                        </div>
+                        <div style="
+                            margin-top: 3px;
+                            font-size: 12px;
+                            color: #6b7280;
+                        ">
+                            {len(df_missing)} volúmenes publicados que aún no están en tu colección
+                        </div>
+                    </div>
+            """
         for title_index, (title, group) in enumerate(missing_groups):
             title_color = title_background_colors[
                 title_index % len(title_background_colors)

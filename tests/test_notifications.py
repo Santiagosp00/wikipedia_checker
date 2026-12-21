@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 import pandas as pd
+from bs4 import BeautifulSoup
 
 from utils.GoogleEvents import EmailSender
 from wikipedia_checker import BooksNotifications
@@ -66,6 +67,27 @@ class EmailSenderTests(unittest.TestCase):
         self.assertIn("&lt;Example &amp; Series&gt;", body)
         self.assertIn("Vol. 4", body)
         self.assertIn("22 de Diciembre, 2026", body)
+        self.assertNotIn(
+            "volúmenes publicados que aún no están en tu colección",
+            body
+        )
+        soup = BeautifulSoup(body, "html.parser")
+        title_element = soup.find(
+            string=lambda text: text and "Example & Series" in text
+        )
+        entry = title_element.find_parent("div").find_parent("div")
+        entry_lines = [
+            child.get_text(" ", strip=True)
+            for child in entry.find_all("div", recursive=False)
+        ]
+        self.assertEqual(
+            entry_lines,
+            [
+                "<Example & Series>",
+                "Vol. 4",
+                "22 de Diciembre, 2026"
+            ]
+        )
 
     def test_each_missing_title_gets_a_distinct_pastel_color(self):
         missing = pd.DataFrame([
@@ -83,6 +105,10 @@ class EmailSenderTests(unittest.TestCase):
 
         body = self.sender.build_missing_email(missing)
 
+        self.assertIn(
+            "2 volúmenes publicados que aún no están en tu colección",
+            body
+        )
         self.assertIn("#E0F2FE", body)
         self.assertIn("#DCFCE7", body)
         self.assertLess(body.index("Series Alpha"), body.index("Series Beta"))
