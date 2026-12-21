@@ -47,10 +47,14 @@ class BooksNotifications:
             with open(self.registry_filename, 'r', encoding="utf-8") as f:
                 try:
                     registry = json.load(f)
-                    self.logger.info("Registry loaded successfully with %d entries", len(registry))
-                except json.JSONDecodeError as e:
-                    self.logger.error("Failed to decode registry file: %s", e)
-                    registry = {}  # empty if file was corrupted or empty
+                except json.JSONDecodeError:
+                    self.logger.exception("Failed to decode registry file %s", self.registry_filename)
+                    raise
+                if not isinstance(registry, dict):
+                    raise ValueError(
+                        f"Registry file {self.registry_filename} must contain a JSON object."
+                    )
+                self.logger.info("Registry loaded successfully with %d entries", len(registry))
         else:
             self.logger.info("Registry file not found. Creating new registry.")
             registry = {}  # create new registry
@@ -320,26 +324,25 @@ class BooksNotifications:
         
         for title, title_info in self.registry.items():
             self.logger.debug("Processing title: %s (Wikipedia: %s)", title, title_info.get("wikipedia_title"))
+            stage = "Wikipedia Info"
             try:
                 html = self.request_wikipedia_info(title_info["wikipedia_title"])
-            except Exception as e:
-                self.logger.exception("Error processing Wikipedia Info for %s. Error %s", title, e)
-                continue
-            try:
+                stage = "HTML Info"
                 soup = self.soup_html(html)
-            except Exception as e:
-                self.logger.exception("Error processing HTML Info for %s. Error %s", title, e)
-                continue
-            try:
+                stage = "Table Info"
                 df = self.find_relevant_table(soup, title_info["heading_type"])
-            except Exception as e:
-                self.logger.exception("Error processing Table Info for %s. Error %s", title, e)
-                continue
-            if df is not None:
-                df["TITLE"] = title                
-                df_missing, df_upcoming = self.create_notifications(df, title_info["volumes_purchased"])
-                missing_frames.append(df_missing)
-                upcoming_frames.append(df_upcoming)
+                if df is not None:
+                    df["TITLE"] = title
+                    stage = "notification creation"
+                    df_missing, df_upcoming = self.create_notifications(
+                        df,
+                        title_info["volumes_purchased"]
+                    )
+                    missing_frames.append(df_missing)
+                    upcoming_frames.append(df_upcoming)
+            except Exception:
+                self.logger.exception("Error processing %s for %s", stage, title)
+                raise
                 
         df_missing_final = (
             pd.concat(missing_frames, ignore_index=True)
