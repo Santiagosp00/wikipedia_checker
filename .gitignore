@@ -147,3 +147,4 @@ logs/
 # results/
 credentials.json
 token.json
+*.html
